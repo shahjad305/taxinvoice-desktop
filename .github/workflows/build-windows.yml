@@ -1,0 +1,61 @@
+name: Build Windows app
+
+# Runs on every push, and can also be started manually from the Actions tab.
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      # The portable folder needs no installer tooling at all, so it is built
+      # first: even if the .msi step fails there is still something runnable to
+      # download. Uses bash so ./gradlew resolves to the wrapper script.
+      - name: Build portable app folder
+        shell: bash
+        run: ./gradlew createDistributable --stacktrace
+
+      - name: Upload portable app
+        uses: actions/upload-artifact@v4
+        with:
+          name: TaxInvoice-Windows-portable
+          path: build/compose/binaries/main/app/
+          if-no-files-found: error
+
+      # jpackage shells out to the WiX 3.x toolset to produce an .msi. The runner
+      # image has shipped it historically, but install it when absent so the build
+      # does not break if that changes.
+      - name: Ensure WiX toolset is available
+        shell: pwsh
+        run: |
+          if (Get-Command candle.exe -ErrorAction SilentlyContinue) {
+            Write-Host "WiX already on PATH"
+          } else {
+            choco install wixtoolset --no-progress -y
+            "C:\Program Files (x86)\WiX Toolset v3.14\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+          }
+
+      - name: Build installers (.msi and .exe)
+        shell: bash
+        run: ./gradlew packageDistributionForCurrentOS --stacktrace
+
+      - name: Upload installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: TaxInvoice-Windows-installer
+          path: |
+            build/compose/binaries/main/msi/*.msi
+            build/compose/binaries/main/exe/*.exe
+          if-no-files-found: error
