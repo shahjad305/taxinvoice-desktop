@@ -49,3 +49,4 @@ Compute the SHA-256 of your new code and replace `VALID_CODE_SHA256` in
 ```
 echo -n "NEW_CODE" | shasum -a 256      # macOS/Linux
 ```
+# taxinvoice-desktop
